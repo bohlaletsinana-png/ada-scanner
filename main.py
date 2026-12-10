@@ -1,13 +1,17 @@
 import html
 import urllib.parse
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional
 
 import requests
 from bs4 import BeautifulSoup
 from fastapi import FastAPI, Form
 from fastapi.responses import HTMLResponse
 
-app = FastAPI(title="ADA & WCAG Compliance Engine v2")
+app = FastAPI(title="ShieldScan ADA & WCAG Compliance Engine")
+
+POLAR_49_LINK = "https://buy.polar.sh/polar_cl_RyHgdLvkA8eoS8XNbDRiy6rkCnjyUa7hz98mp0DdZQx"
+POLAR_99_LINK = "https://buy.polar.sh/polar_cl_K5Nrqfrdr7uOXZbfC86Y58Fq3074hRwXkFpA72OAU5X"
+SUPPORT_EMAIL = "bohlaletsinana@gmail.com"
 
 HTTP_HEADERS = {
     "User-Agent": (
@@ -23,10 +27,12 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-
 .hero h1 { margin: 0 0 10px 0; font-size: 26px; }
 .hero p { margin: 0; color: #94a3b8; font-size: 15px; }
 .card { background: white; border: 1px solid #cbd5e1; padding: 25px; border-radius: 10px; margin-top: 22px; box-shadow: 0 4px 6px rgba(0,0,0,0.03); }
+.success-banner { background: #ecfdf5; border: 1px solid #10b981; color: #065f46; padding: 18px; border-radius: 8px; margin-top: 20px; }
 .scan-form { display: flex; gap: 10px; margin-top: 15px; }
 .scan-input { flex: 1; padding: 13px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 16px; box-sizing: border-box; }
 .scan-btn { background: #2563eb; color: white; border: none; padding: 13px 25px; border-radius: 6px; font-weight: 600; font-size: 16px; cursor: pointer; }
 .scan-btn:hover { background: #1d4ed8; }
+.print-btn { background: #0f172a; color: white; border: none; padding: 9px 16px; border-radius: 6px; font-weight: 600; font-size: 13px; cursor: pointer; margin-top: 10px; }
 .report-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e8f0; padding-bottom: 15px; flex-wrap: wrap; gap: 12px; }
 .score-pill { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .score-num { font-size: 22px; font-weight: 800; color: #0f172a; background: #f1f5f9; padding: 6px 12px; border-radius: 6px; }
@@ -39,7 +45,6 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-
 .issue-sample { font-size: 12px; color: #475569; background: #f8fafc; padding: 8px; border-radius: 4px; border: 1px solid #e2e8f0; margin-bottom: 8px; overflow-x: auto; }
 .issue-fix { font-size: 13px; color: #475569; background: white; padding: 9px; border-radius: 4px; border: 1px solid #e2e8f0; }
 .issue-fix code { color: #0284c7; font-weight: 600; word-break: break-word; }
-.upgrade-box { margin-top: 32px; padding-top: 22px; border-top: 2px dashed #cbd5e1; }
 .pricing-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px; margin-top: 20px; }
 .plan-card { border: 1px solid #cbd5e1; border-radius: 8px; padding: 20px; background: #f8fafc; text-align: center; display: flex; flex-direction: column; justify-content: space-between; }
 .plan-card.featured { border: 2px solid #2563eb; background: white; }
@@ -48,10 +53,63 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-
 .features { list-style: none; padding: 0; margin: 0 0 20px 0; text-align: left; font-size: 14px; color: #475569; }
 .features li { margin-bottom: 8px; }
 .pay-btn { display: block; background: #0f172a; color: white; padding: 12px; border-radius: 6px; text-decoration: none; font-weight: 600; font-size: 14px; }
+.pay-btn.blue { background: #2563eb; }
 .error-box { border-left: 4px solid #dc2626; background: #fef2f2; color: #991b1b; }
-footer { text-align: center; font-size: 12px; color: #64748b; margin-top: 40px; }
+footer { text-align: center; font-size: 12px; color: #64748b; margin-top: 40px; line-height: 1.8; }
+footer a { color: #2563eb; text-decoration: none; margin: 0 6px; }
 @media (max-width: 600px) { .scan-form { flex-direction: column; } }
+@media print { .no-print { display: none !important; } body { background: white; margin: 0; } .card { border: none; box-shadow: none; } }
 """
+
+PRICING_HTML = f"""
+<div class="card no-print">
+    <h3 style="margin-top:0;">Ongoing WCAG Monitoring &amp; Compliance Plans</h3>
+    <p style="font-size:14px;color:#475569;">Protect your business with automated weekly accessibility scans, code-regression alerts, and client-ready compliance reports.</p>
+    <div class="pricing-grid">
+        <div class="plan-card">
+            <div>
+                <h4>Single Business Shield</h4>
+                <div class="price">$49<span>/mo</span></div>
+                <ul class="features">
+                    <li>&#10003; Weekly Automated Site Scans</li>
+                    <li>&#10003; Instant Alerts on Broken Code</li>
+                    <li>&#10003; Dated WCAG Remediation Log</li>
+                </ul>
+            </div>
+            <a href="{POLAR_49_LINK}" class="pay-btn">Activate Protection ($49/mo)</a>
+        </div>
+        <div class="plan-card featured">
+            <div>
+                <h4>Agency &amp; Multi-Site</h4>
+                <div class="price">$99<span>/mo</span></div>
+                <ul class="features">
+                    <li>&#10003; Up to 10 Client Websites Monitored</li>
+                    <li>&#10003; Client-Ready Branded PDF Audits</li>
+                    <li>&#10003; Priority Code-Fix Guidance</li>
+                </ul>
+            </div>
+            <a href="{POLAR_99_LINK}" class="pay-btn blue">Activate Agency ($99/mo)</a>
+        </div>
+    </div>
+</div>
+"""
+
+FOOTER_HTML = f"""
+<footer class="no-print">
+    <p><strong>ShieldScan ADA</strong> &mdash; Independent WCAG 2.1 Automated Diagnostic Software. This tool provides technical auditing and does not constitute formal legal counsel.</p>
+    <p>
+        <a href="/">Scanner Home</a> &middot;
+        <a href="/terms">Terms of Service</a> &middot;
+        <a href="/privacy">Privacy Policy</a> &middot;
+        <a href="/refund">Refund Policy</a> &middot;
+        <a href="mailto:{SUPPORT_EMAIL}">Support: {SUPPORT_EMAIL}</a>
+    </p>
+</footer>
+"""
+
+
+def inside_noscript(tag) -> bool:
+    return bool(tag.find_parent("noscript"))
 
 
 def short_snippet(tag) -> str:
@@ -87,9 +145,14 @@ def analyze_accessibility(html_text: str, base_url: str) -> Dict[str, Any]:
             "fix": "Add a clear <title>Business Name | Service</title> inside <head>."
         })
 
-    # 3. Images missing alt attributes (WCAG 1.1.1)
-    images = soup.find_all("img")
-    missing_alt = [img for img in images if img.get("alt") is None]
+    # 3. Images missing alt attributes (WCAG 1.1.1) - ignores <noscript> and dynamic bindings
+    missing_alt = [
+        img for img in soup.find_all("img")
+        if not inside_noscript(img)
+        and img.get("alt") is None
+        and img.get(":alt") is None
+        and img.get("v-bind:alt") is None
+    ]
     if missing_alt:
         violations.append({
             "rule": "WCAG 1.1.1 Non-text Content (Images)",
@@ -100,9 +163,10 @@ def analyze_accessibility(html_text: str, base_url: str) -> Dict[str, Any]:
         })
 
     # 4. Form inputs missing programmatic labels (WCAG 1.3.1 & 3.3.2)
-    inputs = soup.find_all(["input", "select", "textarea"])
     unlabeled = []
-    for inp in inputs:
+    for inp in soup.find_all(["input", "select", "textarea"]):
+        if inside_noscript(inp):
+            continue
         inp_type = (inp.get("type") or "text").lower()
         if inp_type in ["hidden", "submit", "button", "reset", "image"]:
             continue
@@ -125,6 +189,8 @@ def analyze_accessibility(html_text: str, base_url: str) -> Dict[str, Any]:
     # 5. Empty links and buttons (WCAG 2.4.4 & 4.1.2)
     empty_interactive = []
     for el in soup.find_all(["a", "button"]):
+        if inside_noscript(el):
+            continue
         text = el.get_text(strip=True)
         aria = el.get("aria-label") or el.get("aria-labelledby") or el.get("title")
         img = el.find("img")
@@ -141,7 +207,7 @@ def analyze_accessibility(html_text: str, base_url: str) -> Dict[str, Any]:
             "fix": 'Ensure every <a> and <button> contains visible text or an aria-label="Action name".'
         })
 
-    # 6. Mobile viewport zoom lockout (WCAG 1.4.4 Resize Text)
+    # 6. Mobile viewport zoom lockout (WCAG 1.4.4)
     viewport = soup.find("meta", attrs={"name": lambda v: v and v.lower() == "viewport"})
     if viewport:
         vp_content = (viewport.get("content") or "").lower().replace(" ", "")
@@ -154,9 +220,8 @@ def analyze_accessibility(html_text: str, base_url: str) -> Dict[str, Any]:
                 "fix": 'Remove user-scalable=no and maximum-scale=1 from <meta name="viewport">.'
             })
 
-    # 7. Missing H1 or skipped heading order (WCAG 1.3.1 / 2.4.6)
-    h1_tags = soup.find_all("h1")
-    if not h1_tags:
+    # 7. Missing H1 (WCAG 1.3.1 / 2.4.6)
+    if not soup.find_all("h1"):
         violations.append({
             "rule": "WCAG 1.3.1 Missing Main Heading (<h1>)",
             "severity": "Moderate",
@@ -175,19 +240,22 @@ def analyze_accessibility(html_text: str, base_url: str) -> Dict[str, Any]:
             "fix": "Wrap primary page content inside a <main>...</main> tag and include a Skip to Content link."
         })
 
-    # 9. Untitled <iframe> embeds (WCAG 4.1.2)
-    iframes = [f for f in soup.find_all("iframe") if not (f.get("title") or f.get("aria-label") or "").strip()]
+    # 9. Untitled <iframe> embeds (WCAG 4.1.2) - skips hidden <noscript> frames
+    iframes = [
+        f for f in soup.find_all("iframe")
+        if not inside_noscript(f) and not (f.get("title") or f.get("aria-label") or "").strip()
+    ]
     if iframes:
         violations.append({
             "rule": "WCAG 4.1.2 Embedded Frame Missing Title",
             "severity": "High",
-            "impact": f"{len(iframes)} <iframe> embed(s) lack a title attribute, leaving users unsure what is inside.",
+            "impact": f"{len(iframes)} visible <iframe> embed(s) lack a title attribute.",
             "sample": short_snippet(iframes[0]),
             "fix": 'Add title="Embedded widget description" to every <iframe>.'
         })
 
     # 10. Data tables missing <th> headers (WCAG 1.3.1)
-    bad_tables = [t for t in soup.find_all("table") if not t.find("th")]
+    bad_tables = [t for t in soup.find_all("table") if not inside_noscript(t) and not t.find("th")]
     if bad_tables:
         violations.append({
             "rule": "WCAG 1.3.1 Table Missing Header Cells",
@@ -197,7 +265,6 @@ def analyze_accessibility(html_text: str, base_url: str) -> Dict[str, Any]:
             "fix": "Use <th> elements inside <thead> for table column headers."
         })
 
-    # Calculate 0-100 Score
     score = 100
     for v in violations:
         if v["severity"] == "Critical":
@@ -231,7 +298,20 @@ def analyze_accessibility(html_text: str, base_url: str) -> Dict[str, Any]:
     }
 
 
-def render_html_page(results: Dict[str, Any] = None, error_message: str = None) -> str:
+def render_html_page(
+    results: Dict[str, Any] = None,
+    error_message: str = None,
+    checkout_id: Optional[str] = None
+) -> str:
+    checkout_banner = ""
+    if checkout_id:
+        safe_cid = html.escape(checkout_id)
+        checkout_banner = f"""
+        <div class="success-banner">
+            <strong>Subscription Confirmed!</strong> Thank you for subscribing to ShieldScan ADA (Reference: <code>{safe_cid}</code>). Please email your target domain URL(s) to <a href="mailto:{SUPPORT_EMAIL}">{SUPPORT_EMAIL}</a> to activate weekly automated monitoring immediately.
+        </div>
+        """
+
     results_section = ""
     if error_message:
         safe_err = html.escape(error_message)
@@ -278,6 +358,8 @@ def render_html_page(results: Dict[str, Any] = None, error_message: str = None) 
                 </div>
             </div>
 
+            <button type="button" class="print-btn no-print" onclick="window.print()">Save / Print Audit Report (PDF)</button>
+
             <p style="font-size:15px;margin-top:15px;">
                 Identified <strong>{results['total_issues']} accessibility category issue(s)</strong> on the scanned page.
             </p>
@@ -285,56 +367,33 @@ def render_html_page(results: Dict[str, Any] = None, error_message: str = None) 
             <div class="issues-list">
                 {items_html}
             </div>
-
-            <div class="upgrade-box">
-                <h3>Protect Your Business from ADA Lawsuits</h3>
-                <p>Get full-site crawling across every sub-page, automated weekly monitoring alerts, and dated WCAG compliance proof logs.</p>
-                
-                <div class="pricing-grid">
-                    <div class="plan-card">
-                        <h4>Single Business Shield</h4>
-                        <div class="price">$49<span>/mo</span></div>
-                        <ul class="features">
-                            <li>Weekly Automated Site Scans</li>
-                            <li>Instant Alerts on Broken Code</li>
-                            <li>Dated WCAG Remediation Log</li>
-                        </ul>
-                        <a href="https://polar.sh" class="pay-btn">Activate Protection ($49/mo)</a>
-                    </div>
-                    <div class="plan-card featured">
-                        <h4>Agency &amp; Multi-Site</h4>
-                        <div class="price">$99<span>/mo</span></div>
-                        <ul class="features">
-                            <li>Up to 10 Client Websites Monitored</li>
-                            <li>Client-Ready Branded PDF Audits</li>
-                            <li>Full Code Fix Export</li>
-                        </ul>
-                        <a href="https://polar.sh" class="pay-btn" style="background:#2563eb;">Activate Agency ($99/mo)</a>
-                    </div>
-                </div>
-            </div>
         </div>
+        {PRICING_HTML}
         """
+
+    home_pricing = "" if results else PRICING_HTML
 
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>US Website ADA &amp; WCAG Compliance Diagnostic Scanner</title>
-    <meta name="description" content="Scan your public website for critical ADA Title III and WCAG 2.1 accessibility vulnerabilities in seconds.">
+    <title>ShieldScan ADA | Website Accessibility &amp; WCAG Diagnostic</title>
+    <meta name="description" content="Scan any public website for critical ADA Title III and WCAG 2.1 accessibility vulnerabilities and monitor ongoing compliance.">
     <style>{BASE_CSS}</style>
 </head>
 <body>
 
     <div class="hero">
-        <h1>ADA &amp; WCAG Website Lawsuit Diagnostic</h1>
+        <h1>ShieldScan ADA &amp; WCAG Diagnostic</h1>
         <p>10-Point Code-Level Scan for US Title III Accessibility Risks</p>
     </div>
 
-    <div class="card">
+    {checkout_banner}
+
+    <div class="card no-print">
         <h3 style="margin-top:0;">Run an Instant Website Accessibility Check</h3>
-        <p style="font-size:14px;color:#475569;">Enter any public US business URL (e.g. <code>mybusiness.com</code>) to audit document structure against WCAG 2.1 AA benchmarks.</p>
+        <p style="font-size:14px;color:#475569;">Enter any public business URL (e.g. <code>mybusiness.com</code>) to audit HTML structure against WCAG 2.1 Level AA benchmarks.</p>
         
         <form class="scan-form" action="/scan" method="POST">
             <input class="scan-input" type="text" name="target_url" placeholder="https://example.com" aria-label="Target website URL" required>
@@ -344,18 +403,87 @@ def render_html_page(results: Dict[str, Any] = None, error_message: str = None) 
 
     {results_section}
 
-    <footer>
-        <p>Independent WCAG 2.1 Automated Assessment Engine. This diagnostic tool provides technical auditing and does not replace formal legal counsel.</p>
-    </footer>
+    {home_pricing}
+
+    {FOOTER_HTML}
 
 </body>
 </html>
 """
 
 
+def render_policy_page(title: str, body: str) -> str:
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{title} | ShieldScan ADA</title>
+    <style>{BASE_CSS}</style>
+</head>
+<body>
+    <div class="hero">
+        <h1>{title}</h1>
+        <p>ShieldScan ADA Compliance Software</p>
+    </div>
+    <div class="card">{body}</div>
+    {FOOTER_HTML}
+</body>
+</html>
+"""
+
+
 @app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
-def index_view():
-    return render_html_page()
+def index_view(checkout_id: Optional[str] = None):
+    return render_html_page(checkout_id=checkout_id)
+
+
+@app.api_route("/health", methods=["GET", "HEAD"])
+def health_view():
+    return {"status": "ok"}
+
+
+@app.get("/terms", response_class=HTMLResponse)
+def terms_view():
+    return render_policy_page(
+        "Terms of Service",
+        f"""
+        <h3>1. Service Scope</h3>
+        <p>ShieldScan ADA provides automated technical diagnostics against WCAG 2.1 Level AA HTML criteria. Reports and monitoring alerts are informational engineering assessments and do not constitute formal legal advice.</p>
+        <h3>2. Subscriptions &amp; Billing</h3>
+        <p>Paid plans ($49/mo Single Business Shield and $99/mo Agency &amp; Multi-Site) are billed monthly via our Merchant of Record, Polar.sh, and may be canceled at any time from your customer portal.</p>
+        <h3>3. Support</h3>
+        <p>Questions or technical support requests may be sent to <a href="mailto:{SUPPORT_EMAIL}">{SUPPORT_EMAIL}</a>.</p>
+        """
+    )
+
+
+@app.get("/privacy", response_class=HTMLResponse)
+def privacy_view():
+    return render_policy_page(
+        "Privacy Policy",
+        f"""
+        <h3>1. Data Processed</h3>
+        <p>When you run a diagnostic scan, ShieldScan ADA fetches only publicly accessible HTML from the target URL you provide. Scan results are rendered dynamically and are not sold to third parties.</p>
+        <h3>2. Payment Information</h3>
+        <p>All billing, card processing, and tax collection are handled securely by Polar.sh. ShieldScan ADA never stores credit card numbers.</p>
+        <h3>3. Contact</h3>
+        <p>Privacy inquiries may be directed to <a href="mailto:{SUPPORT_EMAIL}">{SUPPORT_EMAIL}</a>.</p>
+        """
+    )
+
+
+@app.get("/refund", response_class=HTMLResponse)
+def refund_view():
+    return render_policy_page(
+        "Refund &amp; Cancellation Policy",
+        f"""
+        <h3>1. Cancellations</h3>
+        <p>You may cancel your monthly ShieldScan ADA subscription at any time before the next billing cycle with zero cancellation fees.</p>
+        <h3>2. 14-Day Refund Guarantee</h3>
+        <p>If you are unsatisfied with ShieldScan ADA within 14 days of your initial subscription charge, email <a href="mailto:{SUPPORT_EMAIL}">{SUPPORT_EMAIL}</a> with your checkout reference ID for a full refund.</p>
+        """
+    )
 
 
 @app.post("/scan", response_class=HTMLResponse)
